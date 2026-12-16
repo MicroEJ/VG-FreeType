@@ -8,20 +8,24 @@
  * license, LICENSE.TXT.  By continuing to use, modify, or distribute
  * this file you indicate that you have read the license and
  * understand and accept it fully.
+ *
+ * Build: 7E4D1F7C
  */
 
 /**
  * @file
  * @brief MicroEJ Freetype wrapper on freetype c files
  * @author MicroEJ Developer Team
- * @version 5.0.5
+ * @version 5.1.1
  */
 
 #include "vg_configuration.h"
-#if defined(VG_FEATURE_FONT)
+#if defined(VG_FEATURE_FONT) &&                                                                            \
+	((defined(VG_FEATURE_FONT_FREETYPE_VECTOR) && (VG_FEATURE_FONT == VG_FEATURE_FONT_FREETYPE_VECTOR)) || \
+	(defined(VG_FEATURE_FONT_FREETYPE_BITMAP) && (VG_FEATURE_FONT == VG_FEATURE_FONT_FREETYPE_BITMAP)))
 
 #if defined VG_FEATURE_FREETYPE_TTF && (VG_FEATURE_FREETYPE_TTF == 1)
 #include "../../thirdparty/freetype/src/truetype/truetype.c"
 #endif // VG_FEATURE_FREETYPE_TTF
 
-#endif // defined (VG_FEATURE_FONT)
+#endif // VG_FEATURE_FONT

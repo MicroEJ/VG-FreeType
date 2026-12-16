@@ -16,7 +16,7 @@
  * @file
  * @brief Freetype microvg renderer
  * @author MicroEJ Developer Team
- * @version 5.0.5
+ * @version 5.1.1
  */
 
 #include "vg_configuration.h"
@@ -62,11 +62,11 @@ static FT_Error _alloc_jpath(jint length) {
 	FT_Error error = FT_ERR(Ok);   // /!\ FT_REALLOC updates this field !
 	jint new_length = length + jpath_pool_size;
 	while (new_length > jpath_pool_size) {
-		if (FT_ERR(Ok) != FT_REALLOC(jpath, jpath_pool_size, jpath_pool_size + (uint32_t)FT_PATH_POOL_CHUNK)) {
+		if (FT_ERR(Ok) != FT_REALLOC(jpath, jpath_pool_size, jpath_pool_size + (jint)FT_PATH_POOL_CHUNK)) {
 			error = FT_ERR(Out_Of_Memory);
 			break;
 		}
-		jpath_pool_size += (uint32_t)FT_PATH_POOL_CHUNK;
+		jpath_pool_size += (jint)FT_PATH_POOL_CHUNK;
 	}
 	;
 
@@ -78,7 +78,7 @@ static FT_Error _append_command(jint append_ret) {
 }
 
 // cppcheck-suppress [unusedFunction] function used through a list
-static int _move_to(const FT_Vector *to) {
+static int _move_to(const FT_Vector *to, void *user) {
 	FT_Error error = _append_command(
 		LLVG_PATH_IMPL_appendPathCommand1(
 			jpath, jpath_pool_size,
@@ -89,14 +89,14 @@ static int _move_to(const FT_Vector *to) {
 	if (FT_ERR(Unlisted_Object) == error) {
 		// alloc done, add the command
 		// cppcheck-suppress [misra-c2012-17.2] depth bounded to 2: the pool was just enlarged as requested
-		error = _move_to(to);
+		error = _move_to(to, user);
 	}
 
 	return error;
 }
 
 // cppcheck-suppress [unusedFunction] function used through a list
-static int _line_to(const FT_Vector *to) {
+static int _line_to(const FT_Vector *to, void *user) {
 	FT_Error error = _append_command(
 		LLVG_PATH_IMPL_appendPathCommand1(
 			jpath, jpath_pool_size,
@@ -107,14 +107,14 @@ static int _line_to(const FT_Vector *to) {
 	if (FT_ERR(Unlisted_Object) == error) {
 		// alloc done, add the command
 		// cppcheck-suppress [misra-c2012-17.2] depth bounded to 2: the pool was just enlarged as requested
-		error = _line_to(to);
+		error = _line_to(to, user);
 	}
 
 	return error;
 }
 
 // cppcheck-suppress [unusedFunction] function used through a list
-static int _conic_to(const FT_Vector *control, const FT_Vector *to) {
+static int _conic_to(const FT_Vector *control, const FT_Vector *to, void *user) {
 	FT_Error error = _append_command(
 		LLVG_PATH_IMPL_appendPathCommand2(
 			jpath, jpath_pool_size,
@@ -127,14 +127,14 @@ static int _conic_to(const FT_Vector *control, const FT_Vector *to) {
 	if (FT_ERR(Unlisted_Object) == error) {
 		// alloc done, add the command
 		// cppcheck-suppress [misra-c2012-17.2] depth bounded to 2: the pool was just enlarged as requested
-		error = _conic_to(control, to);
+		error = _conic_to(control, to, user);
 	}
 
 	return error;
 }
 
 // cppcheck-suppress [unusedFunction] function used through a list
-static int _cubic_to(const FT_Vector *control1, const FT_Vector *control2, const FT_Vector *to) {
+static int _cubic_to(const FT_Vector *control1, const FT_Vector *control2, const FT_Vector *to, void *user) {
 	FT_Error error = _append_command(
 		LLVG_PATH_IMPL_appendPathCommand3(
 			jpath, jpath_pool_size,
@@ -148,7 +148,7 @@ static int _cubic_to(const FT_Vector *control1, const FT_Vector *control2, const
 	if (FT_ERR(Unlisted_Object) == error) {
 		// alloc done, add the command
 		// cppcheck-suppress [misra-c2012-17.2] depth bounded to 2: the pool was just enlarged as requested
-		error = _cubic_to(control1, control2, to);
+		error = _cubic_to(control1, control2, to, user);
 	}
 
 	return error;
@@ -171,11 +171,12 @@ static int _end(FT_BBox *cbox) {
 	return error;
 }
 
+// cppcheck-suppress [misra-c2012-8.9] FreeType defines its callback tables at file scope, next to the callbacks
 FT_DEFINE_OUTLINE_FUNCS(func_interface,
-                        (FT_Outline_MoveTo_Func)_move_to,
-                        (FT_Outline_LineTo_Func)_line_to,
-                        (FT_Outline_ConicTo_Func)_conic_to,
-                        (FT_Outline_CubicTo_Func)_cubic_to,
+                        _move_to,
+                        _line_to,
+                        _conic_to,
+                        _cubic_to,
                         0,
                         0
                         )
@@ -191,7 +192,8 @@ static FT_Error _convert_glyph(FT_Outline *outline, FT_BBox *cbox) {
 		error = _end(cbox);
 
 		if (FT_ERR(Ok) == error) {
-			VG_FREETYPE_draw_glyph_t drawer = (VG_FREETYPE_draw_glyph_t)(drawer_data->drawer);
+			VG_FREETYPE_draw_glyph_t drawer = drawer_data->drawer;
+			// cppcheck-suppress [misra-c2012-11.3] the byte array of a path starts with its header
 			jint llvg_error = (*drawer)((VG_PATH_HEADER_t *)jpath, drawer_data->matrix, drawer_data->color,
 			                            (outline->flags & FT_OUTLINE_EVEN_ODD_FILL), drawer_data->user_data);
 
@@ -227,7 +229,9 @@ static FT_Error _get_cbox(FT_Renderer render, FT_GlyphSlot slot, FT_BBox *cbox, 
 		if (((xMin < 0) && (xMax > (FT_INT_MAX + xMin))) || ((yMin < 0) && (yMax > (FT_INT_MAX + yMin)))) {
 			error = FT_ERR(Raster_Overflow);
 		} else {
+			// cppcheck-suppress [misra-c2012-10.1] the 26.6 width is positive, as in the renderers of FreeType
 			FT_Pos width = (xMax - xMin) >> 6;
+			// cppcheck-suppress [misra-c2012-10.1] the 26.6 height is positive, as in the renderers of FreeType
 			FT_Pos height = (yMax - yMin) >> 6;
 
 			if ((width > 0) && (height > 0)) {
@@ -253,19 +257,23 @@ static FT_Error _raster_new(FT_Memory memory, FT_Raster *araster) {
 	return FT_ERR(Ok);
 }
 
+FT_EXPORT_VAR(const FT_Raster_Funcs) ft_raster;
+
+// cppcheck-suppress [misra-c2012-8.7] FT_DEFINE_RASTER_FUNCS of FreeType gives the raster external linkage
 FT_DEFINE_RASTER_FUNCS(ft_raster,
                        FT_GLYPH_FORMAT_OUTLINE,
 
                        (FT_Raster_New_Func)_raster_new,
-                       (FT_Raster_Reset_Func)0,
-                       (FT_Raster_Set_Mode_Func)0,
-                       (FT_Raster_Render_Func)0,
-                       (FT_Raster_Done_Func)0
+                       NULL,
+                       NULL,
+                       NULL,
+                       NULL
                        )
 
 /* initialize renderer -- init its raster */
 static FT_Error ft_init(FT_Renderer render) {
 	// keep a pointer to the freetype memory
+	// cppcheck-suppress [misra-c2012-11.3] FT_MODULE_LIBRARY casts the renderer to the module it starts with
 	FT_Library library = FT_MODULE_LIBRARY(render);
 	memory = library->memory;
 
@@ -283,6 +291,7 @@ static FT_Error ft_set_mode(FT_Renderer render, FT_ULong mode_tag, FT_Pointer da
 	switch (mode_tag) {
 	case FT_PARAM_TAG_DRAWER:
 	{
+		// cppcheck-suppress [misra-c2012-11.5] FreeType gives the drawer data of FT_PARAM_TAG_DRAWER as a void pointer
 		drawer_data = (FTVECTOR_draw_glyph_data_t *)data;
 		ret = FT_ERR(Ok);
 		break;
@@ -327,17 +336,17 @@ FT_DEFINE_RENDERER(ft_microvg_renderer_class,
                    0x10000L, // Version
                    0x20000L, // Requires
 
-                   0, /* module specific interface */
+                   NULL, /* module specific interface */
 
                    (FT_Module_Constructor)ft_init,
-                   (FT_Module_Destructor)0,
-                   (FT_Module_Requester)0,
+                   NULL,
+                   NULL,
 
                    FT_GLYPH_FORMAT_OUTLINE,
 
                    (FT_Renderer_RenderFunc)ft_render,
-                   (FT_Renderer_TransformFunc)0,
-                   (FT_Renderer_GetCBoxFunc)0,
+                   NULL,
+                   NULL,
                    (FT_Renderer_SetModeFunc)ft_set_mode,
 
                    (const FT_Raster_Funcs *)&ft_raster

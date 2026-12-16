@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+For the changes of each VG Pack release and how to upgrade, read the [VG Pack changelog](https://docs.microej.com/en/latest/VEEPortingGuide/vgChangeLog.html) and the [VG Pack migration guide](https://docs.microej.com/en/latest/VEEPortingGuide/vgMigrationGuide.html).
+
+## [5.1.1] - 2026-12-16
+
+### Changed
+
+- Require the MicroUI Abstraction Layer 14.6.0.
+- Compile FreeType according to the value of `VG_FEATURE_FONT`: `VG_FEATURE_FONT_NONE` now disables the fonts.
+- Move the sources to `inc/` and `src/`, and the FreeType submodule to `thirdparty/freetype`.
+- Replace `VG_LOG_LEVEL` with `VG_FREETYPE_LOG_LEVEL` to set the log level of this C module (2, warning, by default).
+  Migration: set `VG_FREETYPE_LOG_LEVEL` to 3 to print the heap monitor (`MICROVG_MONITOR_HEAP`).
+- Change the prefix of the logs from `MICROVG` to `freetype`.
+
+### Fixed
+
+- Fix the heap size that the heap monitor (`MICROVG_MONITOR_HEAP`) prints.
+- Fix deviations to MISRA C:2012.
+
 ## [5.0.5] - 2026-10-08
 
 ### Changed

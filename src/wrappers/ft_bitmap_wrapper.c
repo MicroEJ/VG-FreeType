@@ -14,12 +14,14 @@
  * @file
  * @brief MicroEJ Freetype wrapper on freetype c files
  * @author MicroEJ Developer Team
- * @version 5.0.5
+ * @version 5.1.1
  */
 
 #include "vg_configuration.h"
 
-#if defined(VG_FEATURE_FONT) && defined(VG_FEATURE_FONT_FREETYPE_VECTOR) && \
-	(VG_FEATURE_FONT == VG_FEATURE_FONT_FREETYPE_VECTOR)
-#include "../ftvector/ftvector.c"
-#endif // VG_FEATURE_FONT_FREETYPE_VECTOR
+#if defined(VG_FEATURE_FONT) && defined(VG_FEATURE_FONT_FREETYPE_BITMAP) && \
+	(VG_FEATURE_FONT == VG_FEATURE_FONT_FREETYPE_BITMAP)
+#include "../../thirdparty/freetype/src/smooth/ftsmooth.c"
+#include "../../thirdparty/freetype/src/smooth/ftgrays.c"
+#include "../../thirdparty/freetype/src/base/ftdebug.c"
+#endif // VG_FEATURE_FONT_FREETYPE_BITMAP

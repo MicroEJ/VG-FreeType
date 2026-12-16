@@ -16,7 +16,7 @@
  * @file
  * @brief Freetype renderer
  * @author MicroEJ Developer Team
- * @version 5.0.5
+ * @version 5.1.1
  */
 
 #ifndef FTVECTOR_H

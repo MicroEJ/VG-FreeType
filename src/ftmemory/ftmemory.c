@@ -16,6 +16,11 @@
  * Build: 7E4D1F7C
  */
 
+// MISRA C:2012 rules 5.9 and 21.6 deviation: the logger of the VEE Port Essentials defines a static log level
+// in the file that defines the log module, and prints through VEEPORT_PRINTF, which is printf unless the BSP sets it.
+// cppcheck-suppress-file [misra-c2012-5.9] logger of the VEE Port Essentials
+// cppcheck-suppress-file [misra-c2012-21.6] logger of the VEE Port Essentials
+
   /**************************************************************************
    *
    * This file contains the default interface used by FreeType to access
@@ -26,6 +31,7 @@
    */
 
 
+#include <inttypes.h>
 #include <ft2build.h>
 #include FT_CONFIG_CONFIG_H
 #include <freetype/ftsystem.h>
@@ -35,8 +41,9 @@
 
 #include "vg_helper.h"
 #include "vg_configuration.h"
+#include "vg_freetype_log.h"
 
-VG_LOG_DECLARE_MODULE()
+VG_FREETYPE_LOG_DEFINE_MODULE()
 
   /**************************************************************************
    *
@@ -52,13 +59,7 @@ VG_LOG_DECLARE_MODULE()
    *
    */
 
-BESTFIT_ALLOCATOR freetypeAllocatorInstance;
-
-/* The allocator is 32-bit oriented: its heap must start on a word boundary. */
-static uint32_t _ft_heap[(VG_FEATURE_FREETYPE_HEAP_SIZE + 3u) / 4u];
-
-#define FT_HEAP_START   ( (uint8_t *)&_ft_heap[0] )
-#define FT_HEAP_END     ( FT_HEAP_START + VG_FEATURE_FREETYPE_HEAP_SIZE )
+static BESTFIT_ALLOCATOR freetype_allocator;
 
 #ifdef MICROVG_MONITOR_HEAP
 static uint32_t current_heap_size = 0;
@@ -86,19 +87,21 @@ static uint32_t current_heap_size = 0;
   ft_alloc_mej( FT_Memory  memory,
             long       size )
   {
+    // cppcheck-suppress [uselessAssignmentPtrArg, unreadVariable] FT_UNUSED of FreeType assigns the parameter to itself
+    // cppcheck-suppress [selfAssignment, misra-c2012-17.8] FT_UNUSED of FreeType assigns the parameter to itself
     FT_UNUSED( memory );
 
-    void* ptr = BESTFIT_ALLOCATOR_allocate(&freetypeAllocatorInstance, size);
+    void* ptr = BESTFIT_ALLOCATOR_allocate(&freetype_allocator, size);
 
 	#ifdef MICROVG_MONITOR_HEAP
     if(NULL != ptr) {
-		current_heap_size += size;
-		VG_LOG_INFO("FT Heap - alloc -> size= %d", current_heap_size);
+		current_heap_size += (uint32_t)size;
+		VG_FREETYPE_LOG_INFO("FT Heap - alloc -> size= %" PRIu32, current_heap_size);
     }
 	#endif
 
     if (NULL == ptr) {
-        VG_LOG_ERROR("FreeType heap: cannot allocate %ld bytes", size);
+        VG_FREETYPE_LOG_ERROR("FreeType heap: cannot allocate %ld bytes", size);
     }
 
     return ptr;
@@ -135,27 +138,29 @@ static uint32_t current_heap_size = 0;
               long       new_size,
               void*      block )
   {
+    // cppcheck-suppress [uselessAssignmentPtrArg, unreadVariable] FT_UNUSED of FreeType assigns the parameter to itself
+    // cppcheck-suppress [selfAssignment, misra-c2012-17.8] FT_UNUSED of FreeType assigns the parameter to itself
     FT_UNUSED( memory );
 
     void* _pNewBock = block;
 
     if ( new_size > cur_size ) {
-        _pNewBock = BESTFIT_ALLOCATOR_allocate(&freetypeAllocatorInstance, new_size);
+        _pNewBock = BESTFIT_ALLOCATOR_allocate(&freetype_allocator, new_size);
 
         if (_pNewBock != NULL) {
-            memcpy(_pNewBock, block, cur_size);
-            BESTFIT_ALLOCATOR_free(&freetypeAllocatorInstance, block);
+            (void)memcpy(_pNewBock, block, cur_size);
+            BESTFIT_ALLOCATOR_free(&freetype_allocator, block);
         } else {
-            VG_LOG_ERROR("FreeType heap: cannot reallocate %ld bytes", new_size);
+            VG_FREETYPE_LOG_ERROR("FreeType heap: cannot reallocate %ld bytes", new_size);
         }
     }
 
 	#ifdef MICROVG_MONITOR_HEAP
 	if (NULL != _pNewBock) {
-		current_heap_size -= cur_size;
-		current_heap_size += new_size;
+		current_heap_size -= (uint32_t)cur_size;
+		current_heap_size += (uint32_t)new_size;
 
-		VG_LOG_INFO("FT Heap - realloc -> size= %d", current_heap_size);
+		VG_FREETYPE_LOG_INFO("FT Heap - realloc -> size= %" PRIu32, current_heap_size);
 	}
 	#endif
 
@@ -181,40 +186,56 @@ static uint32_t current_heap_size = 0;
   ft_free_mej( FT_Memory  memory,
            void*      block )
   {
+    // cppcheck-suppress [uselessAssignmentPtrArg, unreadVariable] FT_UNUSED of FreeType assigns the parameter to itself
+    // cppcheck-suppress [selfAssignment, misra-c2012-17.8] FT_UNUSED of FreeType assigns the parameter to itself
     FT_UNUSED( memory );
 
 	#ifdef MICROVG_MONITOR_HEAP
-    uint32_t * ptr  = (uint32_t*) block;
-	current_heap_size -= *(ptr -1) & 0x7FFFFFFF;
-	VG_LOG_INFO("FT Heap - free -> size= %d", current_heap_size);
+    // cppcheck-suppress [misra-c2012-11.5] the best fit allocator writes a 32-bit header before each block
+    const uint32_t * header = (const uint32_t *) block;
+	current_heap_size -= header[-1] & 0x7FFFFFFFu;
+	VG_FREETYPE_LOG_INFO("FT Heap - free -> size= %" PRIu32, current_heap_size);
 	#endif
 
-    BESTFIT_ALLOCATOR_free(&freetypeAllocatorInstance, block);
+    BESTFIT_ALLOCATOR_free(&freetype_allocator, block);
   }
 
   /* documentation is in ftobjs.h */
 
+  // cppcheck-suppress-begin [misra-c2012-5.5] the wrapper renames the memory functions of the ftsystem.c of FreeType
   FT_BASE_DEF( FT_Memory )
   FT_New_Memory( void )
   {
+  // cppcheck-suppress-end [misra-c2012-5.5]
     static struct FT_MemoryRec_  memory;
 
-    memory.user    = 0;
+    /* The allocator is 32-bit oriented: its heap must start on a word boundary. */
+    static uint32_t _ft_heap[(VG_FEATURE_FREETYPE_HEAP_SIZE + 3) / 4];
+    // cppcheck-suppress [misra-c2012-11.4] the best fit allocator takes the heap bounds as integers
+    const uintptr_t heap_start = (uintptr_t)&_ft_heap[0];
+    const uintptr_t heap_end = heap_start + sizeof(_ft_heap);
+
+    memory.user    = NULL;
     memory.alloc   = ft_alloc_mej;
     memory.realloc = ft_realloc_mej;
     memory.free    = ft_free_mej;
 
-    BESTFIT_ALLOCATOR_new(&freetypeAllocatorInstance);
-    BESTFIT_ALLOCATOR_initialize(&freetypeAllocatorInstance, (uint32_t) FT_HEAP_START, (uint32_t) FT_HEAP_END);
+    BESTFIT_ALLOCATOR_new(&freetype_allocator);
+    BESTFIT_ALLOCATOR_initialize(&freetype_allocator, (int32_t)heap_start, (int32_t)heap_end);
 
     return &memory;
   }
 
   /* documentation is in ftobjs.h */
 
+  // cppcheck-suppress-begin [misra-c2012-5.5] the wrapper renames the memory functions of the ftsystem.c of FreeType
   FT_BASE_DEF( void )
   FT_Done_Memory( FT_Memory  memory )
   {
+  // cppcheck-suppress-end [misra-c2012-5.5]
+    // cppcheck-suppress [uselessAssignmentPtrArg, unreadVariable] FT_UNUSED of FreeType assigns the parameter to itself
+    // cppcheck-suppress [selfAssignment, misra-c2012-17.8] FT_UNUSED of FreeType assigns the parameter to itself
+    FT_UNUSED( memory );
   }
 
 /* END */
